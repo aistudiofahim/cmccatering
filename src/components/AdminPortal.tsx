@@ -20,6 +20,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -27,6 +28,8 @@ import {
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from '../firebase';
+import { hashUserPin, verifyUserPin } from '../utils/pinCrypto';
+import type { AdminPinSource } from './AdminPinGate';
 import {
   DEFAULT_SEED_MENUS,
   HOSTEL_NAME,
@@ -54,7 +57,7 @@ interface AdminPortalProps {
   onTabChange: (tab: AdminTab) => void;
   firebaseUser: User;
   adminToken: string;
-  adminPinSource: 'env' | 'claimed';
+  adminPinSource: AdminPinSource;
   menus: MenuItem[];
   orders: MealOrder[];
   students: UserProfile[];
@@ -410,7 +413,31 @@ export function AdminPortal({
   const handleChangeAdminPin = async (e: React.FormEvent) => {
     e.preventDefault();
     setPinMsg(null);
+    if (!/^[0-9a-zA-Z]{4,12}$/.test(currAdminPin) || !/^[0-9a-zA-Z]{4,12}$/.test(newAdminPin)) {
+      setPinMsg({ type: 'err', text: 'পিন ৪-১২ ডিজিটের হতে হবে।' });
+      return;
+    }
+
     try {
+      if (adminPinSource === 'firestore') {
+        const snap = await getDoc(doc(db, 'admin_config', 'security'));
+        const existingHash = snap.exists() ? (snap.data().pinHash as string) : '';
+        if (!existingHash || !(await verifyUserPin(currAdminPin, existingHash))) {
+          setPinMsg({ type: 'err', text: 'বর্তমান অ্যাডমিন পিন সঠিক নয়।' });
+          return;
+        }
+        const newHash = await hashUserPin(newAdminPin);
+        await updateDoc(doc(db, 'admin_config', 'security'), {
+          pinHash: newHash,
+          updatedBy: firebaseUser.uid,
+          updatedAt: serverTimestamp(),
+        });
+        setCurrAdminPin('');
+        setNewAdminPin('');
+        setPinMsg({ type: 'ok', text: 'অ্যাডমিন পিন আপডেট হয়েছে।' });
+        return;
+      }
+
       const res = await fetch('/api/admin/change-pin', {
         method: 'POST',
         headers: {
@@ -428,7 +455,7 @@ export function AdminPortal({
       setNewAdminPin('');
       setPinMsg({ type: 'ok', text: 'অ্যাডমিন পিন আপডেট হয়েছে।' });
     } catch {
-      setPinMsg({ type: 'err', text: 'সার্ভার সংযোগ ব্যর্থ।' });
+      setPinMsg({ type: 'err', text: 'পিন পরিবর্তন করা যায়নি।' });
     }
   };
 

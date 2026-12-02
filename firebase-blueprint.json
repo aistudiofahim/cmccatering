@@ -301,6 +301,29 @@
         }
       },
       "required": ["userId", "userName", "roomNumber", "amount", "method", "transactionId", "monthKey", "orderIds", "createdAt"]
+    },
+    "AdminSecurityConfig": {
+      "title": "AdminSecurityConfig",
+      "description": "Hashed admin PIN configuration restricted strictly to authorized admins",
+      "type": "object",
+      "properties": {
+        "pinHash": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 200
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["pinHash", "updatedBy", "updatedAt"]
     }
   },
   "firestore": {
@@ -311,6 +334,10 @@
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminMember" },
       "description": "Explicitly authorized catering admins"
+    },
+    "/admin_config/{configId}": {
+      "schema": { "$ref": "#/entities/AdminSecurityConfig" },
+      "description": "Hashed admin PIN security configuration"
     },
     "/menus/{menuId}": {
       "schema": { "$ref": "#/entities/MenuItem" },

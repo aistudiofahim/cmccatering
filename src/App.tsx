@@ -31,7 +31,7 @@ import type {
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AuthOnboarding } from './components/AuthOnboarding';
 import { StudentPortal, type StudentTab } from './components/StudentPortal';
-import { AdminPinGate } from './components/AdminPinGate';
+import { AdminPinGate, type AdminPinSource } from './components/AdminPinGate';
 import { AdminPortal, type AdminTab } from './components/AdminPortal';
 
 function checkManualAdminRoute(): boolean {
@@ -65,7 +65,7 @@ function CateringApp() {
 
   const [isAdminMember, setIsAdminMember] = useState(false);
   const [adminToken, setAdminToken] = useState<string | null>(null);
-  const [adminPinSource, setAdminPinSource] = useState<'env' | 'claimed'>('claimed');
+  const [adminPinSource, setAdminPinSource] = useState<AdminPinSource>('firestore');
 
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() => checkManualAdminRoute());
   const [studentTab, setStudentTab] = useState<StudentTab>('menu');

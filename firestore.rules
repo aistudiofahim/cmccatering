@@ -117,6 +117,14 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidAdminConfig(data) {
+      return data.keys().hasAll(['pinHash', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['pinHash', 'updatedBy', 'updatedAt']) &&
+        data.pinHash is string && data.pinHash.size() >= 16 && data.pinHash.size() <= 200 &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 && data.updatedBy.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.updatedAt is timestamp;
+    }
+
     // 4. Collection Rules
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
@@ -150,6 +158,16 @@ service cloud.firestore {
       allow create: if isAdmin() && isValidId(adminId) && isValidAdminMember(incoming()) && incoming().createdAt == request.time;
       allow update: if isAdmin() && isValidId(adminId) && isValidAdminMember(incoming()) && incoming().createdAt == existing().createdAt;
       allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    match /admin_config/{configId} {
+      allow get: if isAdmin() && configId == 'security';
+      allow list: if false;
+      allow create: if isAdmin() && configId == 'security' && isValidAdminConfig(incoming()) &&
+        incoming().updatedBy == request.auth.uid && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && configId == 'security' && isValidAdminConfig(incoming()) &&
+        incoming().updatedBy == request.auth.uid && incoming().updatedAt == request.time;
+      allow delete: if false;
     }
 
     match /menus/{menuId} {
