@@ -3,7 +3,7 @@ import { ArrowRight, KeyRound, LogIn, LogOut } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import { CMC_HOSTEL_BLOCKS, HERO_DINING_IMAGE } from '../constants/cateringData';
+import { HERO_DINING_IMAGE, HOSTEL_NAME } from '../constants/cateringData';
 import { BLUEPRINT_LIMITS, type UserProfile } from '../types';
 import { hashUserPin, verifyUserPin } from '../utils/pinCrypto';
 import { DishImage } from './DishImage';
@@ -35,7 +35,6 @@ export function AuthOnboarding({
   const [name, setName] = useState(firebaseUser?.displayName || '');
   const [mobile, setMobile] = useState('');
   const [roomNumber, setRoomNumber] = useState('');
-  const [hostelBlock, setHostelBlock] = useState(CMC_HOSTEL_BLOCKS[0]);
   const [pin, setPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -75,7 +74,6 @@ export function AuthOnboarding({
     const cleanName = name.trim().slice(0, BLUEPRINT_LIMITS.MAX_NAME);
     const cleanMobile = mobile.trim().slice(0, BLUEPRINT_LIMITS.MAX_MOBILE);
     const cleanRoom = roomNumber.trim().slice(0, BLUEPRINT_LIMITS.MAX_ROOM);
-    const cleanHostel = hostelBlock.trim().slice(0, BLUEPRINT_LIMITS.MAX_HOSTEL);
 
     if (!cleanName) {
       setFormError('পূর্ণ নাম লিখুন।');
@@ -108,7 +106,7 @@ export function AuthOnboarding({
           name: cleanName,
           mobile: cleanMobile,
           roomNumber: cleanRoom,
-          hostelBlock: cleanHostel,
+          hostelBlock: HOSTEL_NAME,
           pinHash,
           email: (firebaseUser.email || '').slice(0, 120),
           createdAt: serverTimestamp(),
@@ -149,7 +147,6 @@ export function AuthOnboarding({
     }
   };
 
-  // 1. Not signed in yet — clean, compact mobile-friendly hero
   if (!firebaseUser) {
     return (
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-12">
@@ -157,27 +154,27 @@ export function AuthOnboarding({
           <div className="lg:col-span-6 h-48 sm:h-64 lg:h-auto lg:order-2 relative bg-slate-100">
             <DishImage
               src={HERO_DINING_IMAGE}
-              alt="চট্টগ্রাম মেডিকেল কলেজ হোস্টেল খাবার"
+              alt={HOSTEL_NAME}
               className="w-full h-full object-cover"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/65 via-slate-950/15 to-transparent flex items-end p-5 sm:p-7">
               <p className="text-sm sm:text-base font-semibold text-white">
-                দুপুর ও রাতের মিল · মাসিক হিসাব
+                দুপুর ও রাতের খাবার · ক্যাশ অন ডেলিভারি
               </p>
             </div>
           </div>
 
           <div className="lg:col-span-6 lg:order-1 p-6 sm:p-10 flex flex-col justify-center">
             <p className="text-xs font-medium text-emerald-700 mb-2">
-              {isAdminRoute ? 'অ্যাডমিন সেশন যাচাই' : 'চট্টগ্রাম মেডিকেল কলেজ হোস্টেল'}
+              {isAdminRoute ? 'অ্যাডমিন যাচাই' : HOSTEL_NAME}
             </p>
             <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 leading-tight mb-2.5">
-              {isAdminRoute ? 'অ্যাডমিন অ্যাকাউন্টে প্রবেশ করুন' : 'হোস্টেল ক্যাটারিং পোর্টাল'}
+              {isAdminRoute ? 'অ্যাডমিন অ্যাকাউন্টে প্রবেশ করুন' : 'হোস্টেল ক্যাটারিং'}
             </h1>
             <p className="text-sm text-slate-600 mb-6">
               {isAdminRoute
-                ? 'মেনু ও ডেলিভারি নিয়ন্ত্রণের আগে আপনার অনুমোদিত Google অ্যাকাউন্ট যাচাই করুন।'
-                : 'মিল অর্ডার, মাসিক খাবারের হিসাব ও বিল পরিশোধ।'}
+                ? 'অনুমোদিত Google অ্যাকাউন্ট যাচাই করুন।'
+                : 'দুপুর ও রাতের মিল অর্ডার · ক্যাশ অন ডেলিভারি।'}
             </p>
 
             {authError && (
@@ -219,7 +216,6 @@ export function AuthOnboarding({
     );
   }
 
-  // 2. Returning student: concise PIN unlock
   if (profile) {
     return (
       <div className="max-w-md mx-auto px-4 py-10 sm:py-14">
@@ -285,14 +281,14 @@ export function AuthOnboarding({
     );
   }
 
-  // 3. New student: compact registration
   return (
     <div className="max-w-lg mx-auto px-4 py-8 sm:py-10">
       <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-7">
         <div className="mb-5">
+          <p className="text-xs font-medium text-emerald-700 mb-1">{HOSTEL_NAME}</p>
           <h2 className="text-xl font-bold text-slate-900">প্রোফাইল খুলুন</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            নাম, মোবাইল, রুম নম্বর ও ব্যক্তিগত পিন সেট করুন
+            নাম, মোবাইল, রুম নম্বর ও পিন সেট করুন
           </p>
         </div>
 
@@ -345,24 +341,6 @@ export function AuthOnboarding({
                 className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm font-mono-num focus:outline-none focus:ring-2 focus:ring-emerald-600"
               />
             </div>
-          </div>
-
-          <div>
-            <label htmlFor="reg-hostel" className="block text-xs font-medium text-slate-700 mb-1">
-              হোস্টেল
-            </label>
-            <select
-              id="reg-hostel"
-              value={hostelBlock}
-              onChange={(e) => setHostelBlock(e.target.value)}
-              className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
-            >
-              {CMC_HOSTEL_BLOCKS.map((block) => (
-                <option key={block} value={block}>
-                  {block}
-                </option>
-              ))}
-            </select>
           </div>
 
           <div className="grid grid-cols-2 gap-3">

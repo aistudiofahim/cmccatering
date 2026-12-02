@@ -29,19 +29,16 @@ import type { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
   DEFAULT_SEED_MENUS,
+  HOSTEL_NAME,
   formatDateBn,
   formatDeliveryStatusBn,
   formatMealTypeBn,
-  formatMonthLabelBn,
-  formatPaymentMethodBn,
   PRESET_MEAL_IMAGES,
-  getCurrentMonthKey,
   getTodayDateStr,
 } from '../constants/cateringData';
 import {
   BLUEPRINT_LIMITS,
   type AdminMember,
-  type BillPayment,
   type MealOrder,
   type MealType,
   type MenuItem,
@@ -61,7 +58,6 @@ interface AdminPortalProps {
   menus: MenuItem[];
   orders: MealOrder[];
   students: UserProfile[];
-  payments: BillPayment[];
   adminMembers: AdminMember[];
   onLockAdmin: () => void;
 }
@@ -75,7 +71,6 @@ export function AdminPortal({
   menus,
   orders,
   students,
-  payments,
   adminMembers,
   onLockAdmin,
 }: AdminPortalProps) {
@@ -102,8 +97,6 @@ export function AdminPortal({
   const [savingMenu, setSavingMenu] = useState(false);
   const [menuError, setMenuError] = useState('');
   const [seeding, setSeeding] = useState(false);
-
-  const [billingMonth, setBillingMonth] = useState(getCurrentMonthKey());
 
   const [currAdminPin, setCurrAdminPin] = useState('');
   const [newAdminPin, setNewAdminPin] = useState('');
@@ -188,6 +181,7 @@ export function AdminPortal({
         chunk.forEach((ord) => {
           batch.update(doc(db, 'orders', ord.id), {
             deliveryStatus: 'delivered',
+            paymentMethod: 'cash',
             updatedAt: serverTimestamp(),
           });
         });
@@ -207,19 +201,7 @@ export function AdminPortal({
     try {
       await updateDoc(doc(db, 'orders', order.id), {
         deliveryStatus: 'delivered',
-        updatedAt: serverTimestamp(),
-      });
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `orders/${order.id}`);
-    }
-  };
-
-  const handleMarkCashPaid = async (order: MealOrder) => {
-    try {
-      await updateDoc(doc(db, 'orders', order.id), {
-        paymentStatus: 'paid',
         paymentMethod: 'cash',
-        paymentRef: `ADM-${Date.now().toString().slice(-6)}`,
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
@@ -252,7 +234,7 @@ export function AdminPortal({
         userName: student.name,
         userMobile: student.mobile,
         roomNumber: student.roomNumber,
-        hostelBlock: student.hostelBlock,
+        hostelBlock: HOSTEL_NAME,
         menuId: menu.id,
         menuName: menu.name,
         mealType: menu.mealType,
@@ -263,7 +245,7 @@ export function AdminPortal({
         monthKey: selectedDate.slice(0, 7),
         deliveryStatus: 'pending',
         paymentStatus: 'unpaid',
-        paymentMethod: 'none',
+        paymentMethod: 'cash',
         paymentRef: '',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -410,25 +392,20 @@ export function AdminPortal({
     }
   };
 
-  const studentBillingRows = useMemo(() => {
+  const studentOrderRows = useMemo(() => {
     return students.map((s) => {
-      const userMonthOrders = orders.filter(
-        (o) => o.userId === s.uid && o.monthKey === billingMonth && o.deliveryStatus !== 'cancelled'
+      const userOrders = orders.filter(
+        (o) => o.userId === s.uid && o.deliveryStatus !== 'cancelled'
       );
-      const meals = userMonthOrders.reduce((acc, o) => acc + o.quantity, 0);
-      const billed = userMonthOrders.reduce((acc, o) => acc + o.totalPrice, 0);
-      const paid = userMonthOrders
-        .filter((o) => o.paymentStatus === 'paid')
-        .reduce((acc, o) => acc + o.totalPrice, 0);
+      const meals = userOrders.reduce((acc, o) => acc + o.quantity, 0);
+      const totalAmount = userOrders.reduce((acc, o) => acc + o.totalPrice, 0);
       return {
         student: s,
         meals,
-        billed,
-        paid,
-        due: billed - paid,
+        totalAmount,
       };
     });
-  }, [students, orders, billingMonth]);
+  }, [students, orders]);
 
   const handleChangeAdminPin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -486,10 +463,9 @@ export function AdminPortal({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-8 pb-24 md:pb-10 space-y-6">
-      {/* Compact Admin Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
         <div>
-          <p className="text-xs font-medium text-emerald-700">অ্যাডমিন কন্ট্রোল</p>
+          <p className="text-xs font-medium text-emerald-700">{HOSTEL_NAME}</p>
           <h1 className="text-lg sm:text-xl font-bold text-slate-900">
             কিচেন, মেনু ও ডেলিভারি
           </h1>
@@ -514,7 +490,7 @@ export function AdminPortal({
         </div>
       </div>
 
-      {/* TAB 1: ORDERS TALLY & BATCH DELIVERY */}
+      {/* TAB 1: ORDERS & DELIVERY */}
       {activeTab === 'orders' && (
         <section className="space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -624,7 +600,6 @@ export function AdminPortal({
             </div>
           )}
 
-          {/* 4-Column Kitchen KPIs */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <div className="bg-white border border-slate-200 rounded-2xl p-4">
               <p className="text-xs text-slate-500">মোট প্লেট</p>
@@ -632,7 +607,7 @@ export function AdminPortal({
                 {kitchenTally.totalPlates}টি
               </p>
               <p className="text-xs text-slate-500 mt-1 font-mono-num">
-                বিক্রয় ৳{kitchenTally.totalRevenue}
+                ক্যাশ ৳{kitchenTally.totalRevenue}
               </p>
             </div>
 
@@ -695,7 +670,6 @@ export function AdminPortal({
             </div>
           </div>
 
-          {/* Item-wise Kitchen Prep Tally */}
           <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
             <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
               <h2 className="text-sm sm:text-base font-bold text-slate-900">আইটেম অনুযায়ী অর্ডার সংখ্যা</h2>
@@ -727,12 +701,12 @@ export function AdminPortal({
             )}
           </div>
 
-          {/* Room-by-Room Order Sheet (Mobile Cards + Desktop Table) */}
           <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
-            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
               <h2 className="text-sm sm:text-base font-bold text-slate-900">
                 রুমভিত্তিক অর্ডার ({visibleOrders.length})
               </h2>
+              <span className="text-xs text-slate-500">ক্যাশ অন ডেলিভারি</span>
             </div>
 
             {visibleOrders.length === 0 ? (
@@ -766,30 +740,18 @@ export function AdminPortal({
                               : 'text-amber-700 font-medium'
                           }
                         >
-                          {formatDeliveryStatusBn(order.deliveryStatus)} ·{' '}
-                          {order.paymentStatus === 'paid' ? 'পরিশোধিত' : 'বকেয়া'}
+                          {formatDeliveryStatusBn(order.deliveryStatus)} · ক্যাশ অন ডেলিভারি
                         </span>
 
-                        <div className="flex items-center gap-2">
-                          {order.deliveryStatus === 'pending' && (
-                            <button
-                              type="button"
-                              onClick={() => handleSingleDelivery(order)}
-                              className="px-2.5 py-1 bg-emerald-700 text-white rounded-lg font-medium cursor-pointer"
-                            >
-                              ডেলিভারি
-                            </button>
-                          )}
-                          {order.deliveryStatus !== 'cancelled' && order.paymentStatus === 'unpaid' && (
-                            <button
-                              type="button"
-                              onClick={() => handleMarkCashPaid(order)}
-                              className="px-2.5 py-1 border border-slate-300 text-slate-700 rounded-lg font-medium cursor-pointer"
-                            >
-                              ক্যাশ
-                            </button>
-                          )}
-                        </div>
+                        {order.deliveryStatus === 'pending' && (
+                          <button
+                            type="button"
+                            onClick={() => handleSingleDelivery(order)}
+                            className="px-2.5 py-1 bg-emerald-700 text-white rounded-lg font-medium cursor-pointer"
+                          >
+                            ডেলিভারি
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -801,9 +763,8 @@ export function AdminPortal({
                       <tr>
                         <th className="px-4 py-3 font-semibold">রুম ও শিক্ষার্থী</th>
                         <th className="px-4 py-3 font-semibold">মিল ও মেনু</th>
-                        <th className="px-4 py-3 font-semibold text-right">বিল</th>
+                        <th className="px-4 py-3 font-semibold text-right">মূল্য (COD)</th>
                         <th className="px-4 py-3 font-semibold">ডেলিভারি</th>
-                        <th className="px-4 py-3 font-semibold">পেমেন্ট</th>
                         <th className="px-4 py-3 font-semibold text-right">অ্যাকশন</th>
                       </tr>
                     </thead>
@@ -843,40 +804,24 @@ export function AdminPortal({
                               {formatDeliveryStatusBn(order.deliveryStatus)}
                             </span>
                           </td>
-                          <td className="px-4 py-3 whitespace-nowrap text-xs">
-                            <span className={order.paymentStatus === 'paid' ? 'text-emerald-700 font-medium' : 'text-amber-700 font-medium'}>
-                              {order.paymentStatus === 'paid'
-                                ? `পরিশোধিত (${formatPaymentMethodBn(order.paymentMethod)})`
-                                : 'বকেয়া'}
-                            </span>
-                          </td>
                           <td className="px-4 py-3 text-right whitespace-nowrap space-x-2">
                             {order.deliveryStatus === 'pending' && (
-                              <button
-                                type="button"
-                                onClick={() => handleSingleDelivery(order)}
-                                className="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-medium rounded-lg cursor-pointer"
-                              >
-                                ডেলিভারি
-                              </button>
-                            )}
-                            {order.deliveryStatus !== 'cancelled' && order.paymentStatus === 'unpaid' && (
-                              <button
-                                type="button"
-                                onClick={() => handleMarkCashPaid(order)}
-                                className="px-2.5 py-1 border border-slate-300 text-slate-700 text-xs font-medium rounded-lg cursor-pointer"
-                              >
-                                ক্যাশ
-                              </button>
-                            )}
-                            {order.deliveryStatus === 'pending' && (
-                              <button
-                                type="button"
-                                onClick={() => handleAdminCancelOrder(order)}
-                                className="text-xs text-rose-700 hover:underline cursor-pointer"
-                              >
-                                বাতিল
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleSingleDelivery(order)}
+                                  className="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-medium rounded-lg cursor-pointer"
+                                >
+                                  ডেলিভারি
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleAdminCancelOrder(order)}
+                                  className="text-xs text-rose-700 hover:underline cursor-pointer"
+                                >
+                                  বাতিল
+                                </button>
+                              </>
                             )}
                           </td>
                         </tr>
@@ -998,44 +943,33 @@ export function AdminPortal({
         </section>
       )}
 
-      {/* TAB 3: STUDENTS & BILLING */}
+      {/* TAB 3: STUDENTS LIST */}
       {activeTab === 'students' && (
         <section className="space-y-5">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900">শিক্ষার্থী ও বিল</h2>
-            <input
-              type="month"
-              value={billingMonth}
-              onChange={(e) => setBillingMonth(e.target.value)}
-              className="px-3 py-1.5 border border-slate-300 rounded-xl bg-white text-xs sm:text-sm font-mono-num"
-            />
-          </div>
-
           <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
             <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
               <h3 className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
                 <Users className="w-4 h-4 text-slate-600" />
-                শিক্ষার্থী ({students.length})
+                নিবন্ধিত শিক্ষার্থী ({students.length})
               </h3>
-              <span className="text-xs text-slate-500">{formatMonthLabelBn(billingMonth)}</span>
+              <span className="text-xs text-slate-500">{HOSTEL_NAME}</span>
             </div>
 
-            {studentBillingRows.length === 0 ? (
+            {studentOrderRows.length === 0 ? (
               <div className="p-6 text-center text-sm text-slate-500">কোনো শিক্ষার্থী নেই।</div>
             ) : (
               <>
                 <div className="md:hidden divide-y divide-slate-100">
-                  {studentBillingRows.map(({ student, meals, billed, paid, due }) => (
+                  {studentOrderRows.map(({ student, meals, totalAmount }) => (
                     <div key={student.uid} className="p-4 space-y-1">
                       <div className="flex items-center justify-between">
                         <p className="text-sm font-semibold text-slate-900">{student.name}</p>
-                        <span className="text-xs font-mono-num font-bold text-amber-700">বকেয়া ৳{due}</span>
+                        <span className="text-xs font-mono-num font-semibold text-slate-700">
+                          {meals} মিল · ৳{totalAmount}
+                        </span>
                       </div>
                       <p className="text-xs text-slate-500 font-mono-num">
                         রুম {student.roomNumber} · {student.mobile}
-                      </p>
-                      <p className="text-xs text-slate-600 font-mono-num">
-                        মিল {meals}টি · বিল ৳{billed} · জমা ৳{paid}
                       </p>
                     </div>
                   ))}
@@ -1048,24 +982,18 @@ export function AdminPortal({
                         <th className="px-5 py-3 font-semibold">শিক্ষার্থী</th>
                         <th className="px-5 py-3 font-semibold">রুম</th>
                         <th className="px-5 py-3 font-semibold">মোবাইল</th>
-                        <th className="px-5 py-3 font-semibold text-right">মিল</th>
-                        <th className="px-5 py-3 font-semibold text-right">মোট বিল</th>
-                        <th className="px-5 py-3 font-semibold text-right">পরিশোধিত</th>
-                        <th className="px-5 py-3 font-semibold text-right">বকেয়া</th>
+                        <th className="px-5 py-3 font-semibold text-right">মোট অর্ডার</th>
+                        <th className="px-5 py-3 font-semibold text-right">মোট মূল্য (COD)</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {studentBillingRows.map(({ student, meals, billed, paid, due }) => (
+                      {studentOrderRows.map(({ student, meals, totalAmount }) => (
                         <tr key={student.uid}>
                           <td className="px-5 py-3 font-semibold text-slate-900">{student.name}</td>
                           <td className="px-5 py-3 font-mono-num text-slate-700">{student.roomNumber}</td>
                           <td className="px-5 py-3 font-mono-num text-slate-700">{student.mobile}</td>
                           <td className="px-5 py-3 text-right font-mono-num">{meals}</td>
-                          <td className="px-5 py-3 text-right font-mono-num">৳{billed}</td>
-                          <td className="px-5 py-3 text-right font-mono-num text-emerald-700">৳{paid}</td>
-                          <td className="px-5 py-3 text-right font-mono-num font-semibold text-amber-700">
-                            ৳{due}
-                          </td>
+                          <td className="px-5 py-3 text-right font-mono-num font-semibold">৳{totalAmount}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1074,32 +1002,6 @@ export function AdminPortal({
               </>
             )}
           </div>
-
-          {payments.length > 0 && (
-            <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
-              <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200">
-                <h3 className="text-sm sm:text-base font-bold text-slate-900">
-                  সাম্প্রতিক পেমেন্ট ({payments.length})
-                </h3>
-              </div>
-              <div className="divide-y divide-slate-100">
-                {payments.map((p) => (
-                  <div
-                    key={p.id}
-                    className="px-4 sm:px-5 py-3 flex items-center justify-between gap-2 text-xs sm:text-sm"
-                  >
-                    <div>
-                      <p className="font-medium text-slate-900">
-                        {p.userName} (রুম <span className="font-mono-num">{p.roomNumber}</span>) · {formatPaymentMethodBn(p.method)}
-                      </p>
-                      <p className="text-xs text-slate-500 font-mono-num">{p.transactionId}</p>
-                    </div>
-                    <span className="font-mono-num font-bold text-emerald-700">৳{p.amount}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
         </section>
       )}
 

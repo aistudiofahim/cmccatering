@@ -1,6 +1,8 @@
-import type { DeliveryStatus, MealType, PaymentMethod, PaymentStatus } from '../types';
+import type { DeliveryStatus, MealType } from '../types';
 
 export const HERO_DINING_IMAGE = '/src/assets/images/hero_cmc_dining_1796185013810.jpg';
+
+export const HOSTEL_NAME = 'প্রধান ছাত্রাবাস- চট্টগ্রাম মেডিকেল কলেজ';
 
 export const PRESET_MEAL_IMAGES = [
   {
@@ -23,14 +25,6 @@ export const PRESET_MEAL_IMAGES = [
     label: 'হোস্টেল স্পেশাল চিকেন কারি ও ভাত',
     url: '/src/assets/images/hero_cmc_dining_1796185013810.jpg',
   },
-];
-
-export const CMC_HOSTEL_BLOCKS = [
-  'শাহ আলম বীর উত্তম ছাত্রাবাস (প্রধান হোস্টেল)',
-  'হলিমা-রোকেয়া ছাত্রীনিবাস',
-  'আনোয়ার হোসেন ছাত্রাবাস',
-  'ইন্টার্নি ডক্টরস হোস্টেল',
-  'পিজি ও ডাঃ কোয়ার্টার্স হোস্টেল',
 ];
 
 export const DEFAULT_SEED_MENUS = [
@@ -96,25 +90,6 @@ export function formatDeliveryStatusBn(status: DeliveryStatus): string {
       return 'বাতিল';
     default:
       return 'প্রস্তুত হচ্ছে';
-  }
-}
-
-export function formatPaymentStatusBn(status: PaymentStatus): string {
-  return status === 'paid' ? 'পরিশোধিত' : 'বকেয়া';
-}
-
-export function formatPaymentMethodBn(method: PaymentMethod): string {
-  switch (method) {
-    case 'bkash':
-      return 'বিকাশ';
-    case 'nagad':
-      return 'নগদ';
-    case 'rocket':
-      return 'রকেট';
-    case 'cash':
-      return 'নগদ ক্যাশ';
-    default:
-      return 'অপরিশোধিত';
   }
 }
 

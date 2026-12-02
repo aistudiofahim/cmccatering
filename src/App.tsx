@@ -19,11 +19,11 @@ import {
   googleProvider,
   handleFirestoreError,
   OperationType,
-  PRIMARY_ADMIN_EMAIL,
+  PRIMARY_ADMIN_EMAILS,
 } from './firebase';
+import { HOSTEL_NAME } from './constants/cateringData';
 import type {
   AdminMember,
-  BillPayment,
   MealOrder,
   MenuItem,
   UserProfile,
@@ -73,20 +73,18 @@ function CateringApp() {
 
   const [menus, setMenus] = useState<MenuItem[]>([]);
   const [myOrders, setMyOrders] = useState<MealOrder[]>([]);
-  const [myPayments, setMyPayments] = useState<BillPayment[]>([]);
 
   const [allOrders, setAllOrders] = useState<MealOrder[]>([]);
   const [allStudents, setAllStudents] = useState<UserProfile[]>([]);
-  const [allPayments, setAllPayments] = useState<BillPayment[]>([]);
   const [adminMembers, setAdminMembers] = useState<AdminMember[]>([]);
+  const [headerAuthError, setHeaderAuthError] = useState<string>('');
 
   const isAuthorizedAdmin = Boolean(
     firebaseUser &&
       firebaseUser.emailVerified &&
-      (firebaseUser.email === PRIMARY_ADMIN_EMAIL || isAdminMember)
+      (PRIMARY_ADMIN_EMAILS.includes(firebaseUser.email || '') || isAdminMember)
   );
 
-  // Sync manual /admin, #admin, or ?panel=admin URL route
   useEffect(() => {
     const syncRoute = () => setIsAdminRoute(checkManualAdminRoute());
     window.addEventListener('hashchange', syncRoute);
@@ -97,7 +95,6 @@ function CateringApp() {
     };
   }, []);
 
-  // 1. Firebase Auth state listener
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (user) => {
       setFirebaseUser(user);
@@ -109,17 +106,14 @@ function CateringApp() {
         setAdminToken(null);
         setMenus([]);
         setMyOrders([]);
-        setMyPayments([]);
         setAllOrders([]);
         setAllStudents([]);
-        setAllPayments([]);
         setAdminMembers([]);
       }
     });
     return () => unsub();
   }, []);
 
-  // 2. Load current user profile + admin membership check
   useEffect(() => {
     if (!authReady || !firebaseUser) return;
     setProfileLoading(true);
@@ -158,7 +152,6 @@ function CateringApp() {
     };
   }, [authReady, firebaseUser]);
 
-  // 3. Subscribe to Menus, Student Orders & Payments
   useEffect(() => {
     if (!authReady || !firebaseUser || !firebaseUser.emailVerified) return;
 
@@ -197,31 +190,12 @@ function CateringApp() {
       (err) => handleFirestoreError(err, OperationType.LIST, 'orders')
     );
 
-    const paymentsQuery = query(
-      collection(db, 'payments'),
-      where('userId', '==', firebaseUser.uid)
-    );
-    const unsubMyPayments = onSnapshot(
-      paymentsQuery,
-      (snap) => {
-        const list = snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<BillPayment, 'id'>),
-        }));
-        list.sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0));
-        setMyPayments(list);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'payments')
-    );
-
     return () => {
       unsubMenus();
       unsubMyOrders();
-      unsubMyPayments();
     };
   }, [authReady, firebaseUser]);
 
-  // 4. Subscribe to Admin-wide collections ONLY when manually on Admin route & unlocked
   useEffect(() => {
     if (!authReady || !firebaseUser || !isAuthorizedAdmin || !isAdminRoute || !adminToken) {
       return;
@@ -252,20 +226,6 @@ function CateringApp() {
       (err) => handleFirestoreError(err, OperationType.LIST, 'users')
     );
 
-    const allPaymentsQuery = query(collection(db, 'payments'), orderBy('createdAt', 'desc'));
-    const unsubAllPayments = onSnapshot(
-      allPaymentsQuery,
-      (snap) => {
-        setAllPayments(
-          snap.docs.map((d) => ({
-            id: d.id,
-            ...(d.data() as Omit<BillPayment, 'id'>),
-          }))
-        );
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'payments')
-    );
-
     const adminsQuery = query(collection(db, 'admins'));
     const unsubAdmins = onSnapshot(
       adminsQuery,
@@ -278,12 +238,9 @@ function CateringApp() {
     return () => {
       unsubAllOrders();
       unsubUsers();
-      unsubAllPayments();
       unsubAdmins();
     };
   }, [authReady, firebaseUser, isAuthorizedAdmin, isAdminRoute, adminToken]);
-
-  const [headerAuthError, setHeaderAuthError] = useState<string>('');
 
   const handleGoogleSignIn = async () => {
     setHeaderAuthError('');
@@ -321,7 +278,6 @@ function CateringApp() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAF9] text-slate-900">
-      {/* Strict 3-Zone Top Bar — zero public admin links */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-8">
           <button
@@ -330,9 +286,9 @@ function CateringApp() {
               if (isAdminRoute) exitAdminMode();
               setStudentTab('menu');
             }}
-            className="text-base sm:text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+            className="text-sm sm:text-base font-bold tracking-tight text-slate-900 truncate max-w-[230px] sm:max-w-none whitespace-nowrap shrink-0 cursor-pointer"
           >
-            CMC Hostel Catering
+            {HOSTEL_NAME}
           </button>
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
@@ -363,7 +319,7 @@ function CateringApp() {
                     adminTab === 'students' ? 'text-emerald-700 font-semibold' : 'hover:text-slate-900'
                   }`}
                 >
-                  শিক্ষার্থী ও বিল
+                  শিক্ষার্থী
                 </button>
                 <button
                   type="button"
@@ -388,21 +344,12 @@ function CateringApp() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setStudentTab('dashboard')}
-                  className={`whitespace-nowrap shrink-0 cursor-pointer ${
-                    studentTab === 'dashboard' ? 'text-emerald-700 font-semibold' : 'hover:text-slate-900'
-                  }`}
-                >
-                  মাসিক হিসাব
-                </button>
-                <button
-                  type="button"
                   onClick={() => setStudentTab('history')}
                   className={`whitespace-nowrap shrink-0 cursor-pointer ${
                     studentTab === 'history' ? 'text-emerald-700 font-semibold' : 'hover:text-slate-900'
                   }`}
                 >
-                  ইতিহাস
+                  অর্ডার
                 </button>
                 <button
                   type="button"
@@ -418,8 +365,7 @@ function CateringApp() {
               <>
                 <span className="text-slate-500 whitespace-nowrap shrink-0">দুপুরের খাবার</span>
                 <span className="text-slate-500 whitespace-nowrap shrink-0">রাতের খাবার</span>
-                <span className="text-slate-500 whitespace-nowrap shrink-0">মাসিক হিসাব</span>
-                <span className="text-slate-500 whitespace-nowrap shrink-0">বিল পেমেন্ট</span>
+                <span className="text-slate-500 whitespace-nowrap shrink-0">ক্যাশ অন ডেলিভারি</span>
               </>
             )}
           </nav>
@@ -488,7 +434,6 @@ function CateringApp() {
             menus={menus}
             orders={allOrders}
             students={allStudents}
-            payments={allPayments}
             adminMembers={adminMembers}
             onLockAdmin={() => {
               setAdminToken(null);
@@ -501,7 +446,6 @@ function CateringApp() {
             profile={profile}
             menus={menus}
             orders={myOrders}
-            payments={myPayments}
             onLockProfile={() => setProfileUnlocked(false)}
             onSignOut={handleSignOut}
           />
@@ -520,8 +464,8 @@ function CateringApp() {
 
       <footer className="hidden md:block border-t border-slate-200 bg-white mt-8">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between text-xs text-slate-500">
-          <span>চট্টগ্রাম মেডিকেল কলেজ হোস্টেল ক্যাটারিং</span>
-          <span>দুপুর ও রাতের মিল · মাসিক বিল</span>
+          <span>{HOSTEL_NAME}</span>
+          <span>দুপুর ও রাতের খাবার · ক্যাশ অন ডেলিভারি</span>
         </div>
       </footer>
     </div>
