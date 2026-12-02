@@ -1,0 +1,6 @@
+{
+  "name": "CMC Hostel Catering",
+  "description": "Chittagong Medical College hostel catering management portal with student meal ordering, monthly billing dashboard, and admin kitchen delivery controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,226 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'fahiim.shahriiar@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'name', 'mobile', 'roomNumber', 'hostelBlock', 'pinHash', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'name', 'mobile', 'roomNumber', 'hostelBlock', 'pinHash', 'email', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.mobile is string && data.mobile.size() >= 6 && data.mobile.size() <= 20 && data.mobile.matches('^[0-9+\\-\\s]{6,20}$') &&
+        data.roomNumber is string && data.roomNumber.size() >= 1 && data.roomNumber.size() <= 20 &&
+        data.hostelBlock is string && data.hostelBlock.size() >= 1 && data.hostelBlock.size() <= 60 &&
+        data.pinHash is string && data.pinHash.size() >= 16 && data.pinHash.size() <= 200 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminMember(data) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'addedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'name', 'addedBy', 'createdAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMenuItem(data) {
+      return data.keys().hasAll(['name', 'description', 'mealType', 'price', 'imageUrl', 'isActive', 'dateTag', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'description', 'mealType', 'price', 'imageUrl', 'isActive', 'dateTag', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.description is string && data.description.size() <= 300 &&
+        data.mealType in ['lunch', 'dinner'] &&
+        data.price is number && data.price >= 1 && data.price <= 5000 &&
+        data.imageUrl is string && data.imageUrl.size() <= 200000 &&
+        data.isActive is bool &&
+        data.dateTag is string && data.dateTag.size() >= 1 && data.dateTag.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMealOrder(data) {
+      return data.keys().hasAll([
+          'userId', 'userName', 'userMobile', 'roomNumber', 'hostelBlock',
+          'menuId', 'menuName', 'mealType', 'quantity', 'unitPrice', 'totalPrice',
+          'orderDate', 'monthKey', 'deliveryStatus', 'paymentStatus', 'paymentMethod', 'paymentRef',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'userName', 'userMobile', 'roomNumber', 'hostelBlock',
+          'menuId', 'menuName', 'mealType', 'quantity', 'unitPrice', 'totalPrice',
+          'orderDate', 'monthKey', 'deliveryStatus', 'paymentStatus', 'paymentMethod', 'paymentRef',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80 &&
+        data.userMobile is string && data.userMobile.size() >= 6 && data.userMobile.size() <= 20 &&
+        data.roomNumber is string && data.roomNumber.size() >= 1 && data.roomNumber.size() <= 20 &&
+        data.hostelBlock is string && data.hostelBlock.size() >= 1 && data.hostelBlock.size() <= 60 &&
+        data.menuId is string && data.menuId.size() >= 1 && data.menuId.size() <= 128 && data.menuId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.menuName is string && data.menuName.size() >= 1 && data.menuName.size() <= 100 &&
+        data.mealType in ['lunch', 'dinner'] &&
+        data.quantity is int && data.quantity >= 1 && data.quantity <= 10 &&
+        data.unitPrice is number && data.unitPrice >= 1 && data.unitPrice <= 5000 &&
+        data.totalPrice is number && data.totalPrice == data.unitPrice * data.quantity &&
+        data.orderDate is string && data.orderDate.size() == 10 && data.orderDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.monthKey is string && data.monthKey.size() == 7 && data.monthKey.matches('^[0-9]{4}-[0-9]{2}$') &&
+        data.deliveryStatus in ['pending', 'delivered', 'cancelled'] &&
+        data.paymentStatus in ['unpaid', 'paid'] &&
+        data.paymentMethod in ['none', 'bkash', 'nagad', 'rocket', 'cash'] &&
+        data.paymentRef is string && data.paymentRef.size() <= 60 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBillPayment(data) {
+      return data.keys().hasAll(['userId', 'userName', 'roomNumber', 'amount', 'method', 'transactionId', 'monthKey', 'orderIds', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'userName', 'roomNumber', 'amount', 'method', 'transactionId', 'monthKey', 'orderIds', 'createdAt']) &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80 &&
+        data.roomNumber is string && data.roomNumber.size() >= 1 && data.roomNumber.size() <= 20 &&
+        data.amount is number && data.amount >= 1 && data.amount <= 100000 &&
+        data.method in ['bkash', 'nagad', 'rocket', 'cash'] &&
+        data.transactionId is string && data.transactionId.size() >= 1 && data.transactionId.size() <= 60 &&
+        data.monthKey is string && data.monthKey.size() == 7 && data.monthKey.matches('^[0-9]{4}-[0-9]{2}$') &&
+        data.orderIds is list && data.orderIds.size() >= 1 && data.orderIds.size() <= 50 && data.orderIds[0] is string &&
+        data.createdAt is timestamp;
+    }
+
+    // 4. Collection Rules
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'mobile', 'roomNumber', 'hostelBlock', 'pinHash', 'email', 'updatedAt'])) ||
+          isAdmin()
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminId) && isValidAdminMember(incoming()) && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(adminId) && isValidAdminMember(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    match /menus/{menuId} {
+      allow get: if isSignedIn() && isValidId(menuId);
+      allow list: if isSignedIn();
+      allow create: if isAdmin() && isValidId(menuId) && isValidMenuItem(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(menuId) && isValidMenuItem(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(menuId);
+    }
+
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+        isValidId(orderId) &&
+        isValidMealOrder(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().deliveryStatus == 'pending' &&
+        incoming().paymentStatus == 'unpaid' &&
+        (incoming().userId == request.auth.uid || isAdmin()) &&
+        exists(/databases/$(database)/documents/menus/$(incoming().menuId)) &&
+        get(/databases/$(database)/documents/menus/$(incoming().menuId)).data.isActive == true &&
+        get(/databases/$(database)/documents/menus/$(incoming().menuId)).data.price == incoming().unitPrice &&
+        get(/databases/$(database)/documents/menus/$(incoming().menuId)).data.mealType == incoming().mealType;
+
+      allow update: if isSignedIn() &&
+        isValidId(orderId) &&
+        isValidMealOrder(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().menuId == existing().menuId &&
+        incoming().unitPrice == existing().unitPrice &&
+        incoming().totalPrice == existing().totalPrice &&
+        incoming().quantity == existing().quantity &&
+        incoming().orderDate == existing().orderDate &&
+        incoming().monthKey == existing().monthKey &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid &&
+            (
+              (existing().deliveryStatus == 'pending' && incoming().deliveryStatus == 'cancelled' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['deliveryStatus', 'updatedAt'])) ||
+              (existing().paymentStatus == 'unpaid' && incoming().paymentStatus == 'paid' &&
+                incoming().paymentMethod in ['bkash', 'nagad', 'rocket', 'cash'] &&
+                incoming().paymentRef.size() >= 1 &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'paymentMethod', 'paymentRef', 'updatedAt']))
+            )
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isSignedIn() && isValidId(paymentId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+        isValidId(paymentId) &&
+        isValidBillPayment(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(paymentId);
+    }
+  }
+}

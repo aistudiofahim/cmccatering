@@ -1,0 +1,328 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "CMC Hostel student profile with room details, contact number, and hashed personal PIN.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Student full name",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "mobile": {
+          "type": "string",
+          "description": "Student mobile phone number",
+          "minLength": 6,
+          "maxLength": 20,
+          "pattern": "^[0-9+\\-\\s]{6,20}$"
+        },
+        "roomNumber": {
+          "type": "string",
+          "description": "Hostel room number",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "hostelBlock": {
+          "type": "string",
+          "description": "Hostel building or hall name",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "pinHash": {
+          "type": "string",
+          "description": "Salted scrypt hash of user PIN/passcode",
+          "minLength": 16,
+          "maxLength": 200
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Profile creation server timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Profile last update server timestamp"
+        }
+      },
+      "required": ["uid", "name", "mobile", "roomNumber", "hostelBlock", "pinHash", "createdAt", "updatedAt"]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Authorized catering administrator record",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "addedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "name", "addedBy", "createdAt"]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "Hostel catering meal menu item with photo, meal slot, price, and active toggle",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "mealType": {
+          "type": "string",
+          "enum": ["lunch", "dinner"]
+        },
+        "price": {
+          "type": "number",
+          "description": "Price in BDT"
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 200000
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "dateTag": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "description", "mealType", "price", "imageUrl", "isActive", "dateTag", "createdAt", "updatedAt"]
+    },
+    "MealOrder": {
+      "title": "MealOrder",
+      "description": "Student meal order with delivery and billing status",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "userMobile": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 20
+        },
+        "roomNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "hostelBlock": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "menuId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "menuName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "mealType": {
+          "type": "string",
+          "enum": ["lunch", "dinner"]
+        },
+        "quantity": {
+          "type": "integer"
+        },
+        "unitPrice": {
+          "type": "number"
+        },
+        "totalPrice": {
+          "type": "number"
+        },
+        "orderDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "monthKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^[0-9]{4}-[0-9]{2}$"
+        },
+        "deliveryStatus": {
+          "type": "string",
+          "enum": ["pending", "delivered", "cancelled"]
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["unpaid", "paid"]
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["none", "bkash", "nagad", "rocket", "cash"]
+        },
+        "paymentRef": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "userName",
+        "userMobile",
+        "roomNumber",
+        "hostelBlock",
+        "menuId",
+        "menuName",
+        "mealType",
+        "quantity",
+        "unitPrice",
+        "totalPrice",
+        "orderDate",
+        "monthKey",
+        "deliveryStatus",
+        "paymentStatus",
+        "paymentMethod",
+        "paymentRef",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BillPayment": {
+      "title": "BillPayment",
+      "description": "Payment ledger entry for one or more meal orders",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "roomNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "amount": {
+          "type": "number"
+        },
+        "method": {
+          "type": "string",
+          "enum": ["bkash", "nagad", "rocket", "cash"]
+        },
+        "transactionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "monthKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^[0-9]{4}-[0-9]{2}$"
+        },
+        "orderIds": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "userName", "roomNumber", "amount", "method", "transactionId", "monthKey", "orderIds", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Student profile documents indexed by Firebase Auth UID"
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Explicitly authorized catering admins"
+    },
+    "/menus/{menuId}": {
+      "schema": { "$ref": "#/entities/MenuItem" },
+      "description": "Catering meal menu items managed by admins"
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/MealOrder" },
+      "description": "Student meal orders with meal type, date, price, delivery and payment status"
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/BillPayment" },
+      "description": "Student bill payment history records"
+    }
+  }
+}
