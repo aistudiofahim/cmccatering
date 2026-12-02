@@ -34,7 +34,26 @@ import { StudentPortal, type StudentTab } from './components/StudentPortal';
 import { AdminPinGate } from './components/AdminPinGate';
 import { AdminPortal, type AdminTab } from './components/AdminPortal';
 
-type PortalMode = 'student' | 'admin_gate' | 'admin';
+function checkManualAdminRoute(): boolean {
+  if (typeof window === 'undefined') return false;
+  const path = window.location.pathname.replace(/\/+$/, '');
+  const hash = window.location.hash.toLowerCase();
+  const params = new URLSearchParams(window.location.search);
+  return path === '/admin' || hash === '#admin' || params.get('panel') === 'admin';
+}
+
+function clearManualAdminRoute(): void {
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  if (url.pathname.replace(/\/+$/, '') === '/admin') {
+    url.pathname = '/';
+  }
+  if (url.hash.toLowerCase() === '#admin') {
+    url.hash = '';
+  }
+  url.searchParams.delete('panel');
+  window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+}
 
 function CateringApp() {
   const [authReady, setAuthReady] = useState(false);
@@ -48,27 +67,35 @@ function CateringApp() {
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [adminPinSource, setAdminPinSource] = useState<'env' | 'claimed'>('claimed');
 
-  const [mode, setMode] = useState<PortalMode>('student');
+  const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() => checkManualAdminRoute());
   const [studentTab, setStudentTab] = useState<StudentTab>('menu');
   const [adminTab, setAdminTab] = useState<AdminTab>('orders');
 
-  // Firestore Collections
   const [menus, setMenus] = useState<MenuItem[]>([]);
   const [myOrders, setMyOrders] = useState<MealOrder[]>([]);
   const [myPayments, setMyPayments] = useState<BillPayment[]>([]);
 
-  // Admin Collections
   const [allOrders, setAllOrders] = useState<MealOrder[]>([]);
   const [allStudents, setAllStudents] = useState<UserProfile[]>([]);
   const [allPayments, setAllPayments] = useState<BillPayment[]>([]);
   const [adminMembers, setAdminMembers] = useState<AdminMember[]>([]);
 
-  const isAuthorizedAdmin =
-    Boolean(
-      firebaseUser &&
-        firebaseUser.emailVerified &&
-        (firebaseUser.email === PRIMARY_ADMIN_EMAIL || isAdminMember)
-    );
+  const isAuthorizedAdmin = Boolean(
+    firebaseUser &&
+      firebaseUser.emailVerified &&
+      (firebaseUser.email === PRIMARY_ADMIN_EMAIL || isAdminMember)
+  );
+
+  // Sync manual /admin, #admin, or ?panel=admin URL route
+  useEffect(() => {
+    const syncRoute = () => setIsAdminRoute(checkManualAdminRoute());
+    window.addEventListener('hashchange', syncRoute);
+    window.addEventListener('popstate', syncRoute);
+    return () => {
+      window.removeEventListener('hashchange', syncRoute);
+      window.removeEventListener('popstate', syncRoute);
+    };
+  }, []);
 
   // 1. Firebase Auth state listener
   useEffect(() => {
@@ -80,7 +107,6 @@ function CateringApp() {
         setProfileUnlocked(false);
         setIsAdminMember(false);
         setAdminToken(null);
-        setMode('student');
         setMenus([]);
         setMyOrders([]);
         setMyPayments([]);
@@ -132,7 +158,7 @@ function CateringApp() {
     };
   }, [authReady, firebaseUser]);
 
-  // 3. Subscribe to Menus, Student Orders & Payments when signed in
+  // 3. Subscribe to Menus, Student Orders & Payments
   useEffect(() => {
     if (!authReady || !firebaseUser || !firebaseUser.emailVerified) return;
 
@@ -195,9 +221,9 @@ function CateringApp() {
     };
   }, [authReady, firebaseUser]);
 
-  // 4. Subscribe to Admin-wide collections only when in unlocked Admin mode
+  // 4. Subscribe to Admin-wide collections ONLY when manually on Admin route & unlocked
   useEffect(() => {
-    if (!authReady || !firebaseUser || !isAuthorizedAdmin || mode !== 'admin' || !adminToken) {
+    if (!authReady || !firebaseUser || !isAuthorizedAdmin || !isAdminRoute || !adminToken) {
       return;
     }
 
@@ -255,53 +281,67 @@ function CateringApp() {
       unsubAllPayments();
       unsubAdmins();
     };
-  }, [authReady, firebaseUser, isAuthorizedAdmin, mode, adminToken]);
+  }, [authReady, firebaseUser, isAuthorizedAdmin, isAdminRoute, adminToken]);
+
+  const [headerAuthError, setHeaderAuthError] = useState<string>('');
 
   const handleGoogleSignIn = async () => {
-    await signInWithPopup(auth, googleProvider);
+    setHeaderAuthError('');
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('auth/unauthorized-domain')) {
+        setHeaderAuthError(
+          `ডোমেইন (${window.location.hostname}) Firebase Console → Authentication → Settings → Authorized domains-এ যুক্ত করুন।`
+        );
+      } else {
+        setHeaderAuthError('সাইন ইন করা যায়নি। আবার চেষ্টা করুন।');
+      }
+      throw err;
+    }
   };
 
   const handleSignOut = async () => {
     await signOut(auth);
   };
 
-  const handleOpenAdminSwitch = () => {
-    if (!firebaseUser) {
-      handleGoogleSignIn();
-      return;
-    }
-    if (adminToken && isAuthorizedAdmin) {
-      setMode('admin');
-    } else {
-      setMode('admin_gate');
-    }
+  const exitAdminMode = () => {
+    clearManualAdminRoute();
+    setIsAdminRoute(false);
   };
 
-  const inStudentPortal = Boolean(firebaseUser && profile && profileUnlocked && mode === 'student');
-  const inAdminPortal = Boolean(firebaseUser && isAuthorizedAdmin && adminToken && mode === 'admin');
+  const inAdminPortal = Boolean(
+    firebaseUser && isAuthorizedAdmin && adminToken && isAdminRoute
+  );
+  const inAdminGate = Boolean(firebaseUser && isAdminRoute && !adminToken);
+  const inStudentPortal = Boolean(
+    firebaseUser && profile && profileUnlocked && !isAdminRoute
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAF9] text-slate-900">
-      {/* Strict 3-Zone Top Bar Contract */}
+      {/* Strict 3-Zone Top Bar — zero public admin links */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-6 py-3.5 flex items-center justify-between gap-8">
-          {/* Zone 1: Single-line Wordmark */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-8">
           <button
             type="button"
-            onClick={() => setMode('student')}
-            className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+            onClick={() => {
+              if (isAdminRoute) exitAdminMode();
+              setStudentTab('menu');
+            }}
+            className="text-base sm:text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
           >
             CMC Hostel Catering
           </button>
 
-          {/* Zone 2: 4 Single-line Nav Links */}
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
             {inAdminPortal ? (
               <>
                 <button
                   type="button"
                   onClick={() => setAdminTab('orders')}
-                  className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  className={`whitespace-nowrap shrink-0 cursor-pointer ${
                     adminTab === 'orders' ? 'text-emerald-700 font-semibold' : 'hover:text-slate-900'
                   }`}
                 >
@@ -310,16 +350,16 @@ function CateringApp() {
                 <button
                   type="button"
                   onClick={() => setAdminTab('menus')}
-                  className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  className={`whitespace-nowrap shrink-0 cursor-pointer ${
                     adminTab === 'menus' ? 'text-emerald-700 font-semibold' : 'hover:text-slate-900'
                   }`}
                 >
-                  মেনু ব্যবস্থাপনা
+                  মেনু
                 </button>
                 <button
                   type="button"
                   onClick={() => setAdminTab('students')}
-                  className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  className={`whitespace-nowrap shrink-0 cursor-pointer ${
                     adminTab === 'students' ? 'text-emerald-700 font-semibold' : 'hover:text-slate-900'
                   }`}
                 >
@@ -328,7 +368,7 @@ function CateringApp() {
                 <button
                   type="button"
                   onClick={() => setAdminTab('settings')}
-                  className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  className={`whitespace-nowrap shrink-0 cursor-pointer ${
                     adminTab === 'settings' ? 'text-emerald-700 font-semibold' : 'hover:text-slate-900'
                   }`}
                 >
@@ -340,16 +380,16 @@ function CateringApp() {
                 <button
                   type="button"
                   onClick={() => setStudentTab('menu')}
-                  className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  className={`whitespace-nowrap shrink-0 cursor-pointer ${
                     studentTab === 'menu' ? 'text-emerald-700 font-semibold' : 'hover:text-slate-900'
                   }`}
                 >
-                  আজকের মেনু
+                  মেনু
                 </button>
                 <button
                   type="button"
                   onClick={() => setStudentTab('dashboard')}
-                  className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  className={`whitespace-nowrap shrink-0 cursor-pointer ${
                     studentTab === 'dashboard' ? 'text-emerald-700 font-semibold' : 'hover:text-slate-900'
                   }`}
                 >
@@ -358,16 +398,16 @@ function CateringApp() {
                 <button
                   type="button"
                   onClick={() => setStudentTab('history')}
-                  className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  className={`whitespace-nowrap shrink-0 cursor-pointer ${
                     studentTab === 'history' ? 'text-emerald-700 font-semibold' : 'hover:text-slate-900'
                   }`}
                 >
-                  অর্ডার ইতিহাস
+                  ইতিহাস
                 </button>
                 <button
                   type="button"
                   onClick={() => setStudentTab('profile')}
-                  className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  className={`whitespace-nowrap shrink-0 cursor-pointer ${
                     studentTab === 'profile' ? 'text-emerald-700 font-semibold' : 'hover:text-slate-900'
                   }`}
                 >
@@ -376,53 +416,67 @@ function CateringApp() {
               </>
             ) : (
               <>
-                <span className="text-slate-500 whitespace-nowrap shrink-0">দুপুর ও রাতের মিল</span>
+                <span className="text-slate-500 whitespace-nowrap shrink-0">দুপুরের খাবার</span>
+                <span className="text-slate-500 whitespace-nowrap shrink-0">রাতের খাবার</span>
                 <span className="text-slate-500 whitespace-nowrap shrink-0">মাসিক হিসাব</span>
-                <span className="text-slate-500 whitespace-nowrap shrink-0">ডেলিভারি ট্র্যাকিং</span>
-                <span className="text-slate-500 whitespace-nowrap shrink-0">বিল পরিশোধ</span>
+                <span className="text-slate-500 whitespace-nowrap shrink-0">বিল পেমেন্ট</span>
               </>
             )}
           </nav>
 
-          {/* Zone 3: 1 Primary Action Button */}
           <div className="shrink-0">
-            {mode === 'admin' || mode === 'admin_gate' ? (
+            {inAdminPortal || inAdminGate ? (
               <button
                 type="button"
-                onClick={() => setMode('student')}
-                className="px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                onClick={exitAdminMode}
+                className="px-3.5 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 ইউজার প্যানেল
+              </button>
+            ) : firebaseUser ? (
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="px-3.5 py-2 text-xs font-semibold text-slate-700 border border-slate-300 bg-white hover:bg-slate-50 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                সাইন আউট
               </button>
             ) : (
               <button
                 type="button"
-                onClick={handleOpenAdminSwitch}
-                className="px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                onClick={() => {
+                  handleGoogleSignIn().catch(() => {});
+                }}
+                className="px-3.5 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                অ্যাডমিন প্যানেল
+                প্রবেশ করুন
               </button>
             )}
           </div>
         </div>
       </header>
 
-      {/* Main Content */}
       <main className="flex-1">
-        {!authReady ? (
-          <div className="max-w-5xl mx-auto px-6 py-16">
-            <div className="h-64 bg-white border border-slate-200 rounded-2xl animate-pulse" />
+        {headerAuthError && !firebaseUser && (
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-4">
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+              {headerAuthError}
+            </div>
           </div>
-        ) : mode === 'admin_gate' && firebaseUser ? (
+        )}
+        {!authReady ? (
+          <div className="max-w-5xl mx-auto px-4 py-12">
+            <div className="h-56 bg-white border border-slate-200 rounded-2xl animate-pulse" />
+          </div>
+        ) : inAdminGate && firebaseUser ? (
           <AdminPinGate
             firebaseUser={firebaseUser}
             isAuthorizedAdmin={isAuthorizedAdmin}
             onUnlocked={(token, src) => {
               setAdminToken(token);
               setAdminPinSource(src);
-              setMode('admin');
             }}
-            onCancel={() => setMode('student')}
+            onCancel={exitAdminMode}
           />
         ) : inAdminPortal && firebaseUser && adminToken ? (
           <AdminPortal
@@ -438,7 +492,6 @@ function CateringApp() {
             adminMembers={adminMembers}
             onLockAdmin={() => {
               setAdminToken(null);
-              setMode('admin_gate');
             }}
           />
         ) : inStudentPortal && profile ? (
@@ -457,20 +510,18 @@ function CateringApp() {
             firebaseUser={firebaseUser}
             profile={profile}
             profileLoading={profileLoading}
-            isAuthorizedAdmin={isAuthorizedAdmin}
+            isAdminRoute={isAdminRoute}
             onGoogleSignIn={handleGoogleSignIn}
             onSignOut={handleSignOut}
             onProfileUnlocked={() => setProfileUnlocked(true)}
-            onOpenAdminGate={handleOpenAdminSwitch}
           />
         )}
       </main>
 
-      {/* Quiet Editorial Footer */}
-      <footer className="border-t border-slate-200 bg-white mt-12">
-        <div className="max-w-7xl mx-auto px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-          <span>চট্টগ্রাম মেডিকেল কলেজ হোস্টেল ক্যাটারিং ম্যানেজমেন্ট</span>
-          <span>দুপুরের খাবার · রাতের খাবার · মাসিক বিল ও ডেলিভারি</span>
+      <footer className="hidden md:block border-t border-slate-200 bg-white mt-8">
+        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between text-xs text-slate-500">
+          <span>চট্টগ্রাম মেডিকেল কলেজ হোস্টেল ক্যাটারিং</span>
+          <span>দুপুর ও রাতের মিল · মাসিক বিল</span>
         </div>
       </footer>
     </div>
